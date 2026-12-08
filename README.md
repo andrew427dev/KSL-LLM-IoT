@@ -2,7 +2,7 @@
 ## Real-Time Korean Sign Language Recognition with LLM-based Natural Language Generation on Edge Devices
 
 > **IoT Systems Term Project — HUFS Spring 2026**
-> Team: Lee Sung-joon (202102467) · Bae Jin-gyu (202001647)
+> Team: Lee Sung-joon · Bae Jin-gyu
 
 ---
 
