@@ -328,4 +328,4 @@ PuTTY → Window → Translation → "Remote character set"을 `UTF-8`로 설정
 - 개발자용 빌드·구조 설명 : [`README.md`](README.md)
 - 기여 가이드 : [`CONTRIBUTING.md`](CONTRIBUTING.md)
 - 결선도 : [`docs/wiring_diagram.png`](docs/wiring_diagram.png)
-- 팀: 이성준(202102467) · 배진규(202001647) — HUFS IoT Systems 2026 봄
+- 팀: 이성준 · 배진규 — HUFS IoT Systems 2026 봄
