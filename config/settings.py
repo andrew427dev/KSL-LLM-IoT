@@ -153,7 +153,6 @@ DUPLICATE_FILTER_SEC = float(os.getenv("DUPLICATE_FILTER_SEC", 3.0))
 # ── Hardware: LCD ───────────────────────────────────────
 LCD_I2C_ADDRESS = int(os.getenv("LCD_I2C_ADDRESS", "0x27"), 16)
 LCD_NUM_COLS = int(os.getenv("LCD_NUM_COLS", 20))
-LCD_NUM_ROWS = int(os.getenv("LCD_NUM_ROWS", 4))
 
 # ── Hardware: GPIO ──────────────────────────────────────
 BUZZER_PIN = int(os.getenv("BUZZER_PIN", 17))
@@ -183,3 +182,8 @@ CAMERA_INDEX = int(os.getenv("CAMERA_INDEX", 0))
 CAMERA_WIDTH = int(os.getenv("CAMERA_WIDTH", 640))
 CAMERA_HEIGHT = int(os.getenv("CAMERA_HEIGHT", 480))
 CAMERA_FPS = int(os.getenv("CAMERA_FPS", 30))
+
+# ── 영상 미리보기 ───────────────────────────────────────
+# KSL_STREAM을 켰을 때 서버가 묶일 주소. 인증이 없으므로 기본은 이 기기에서만 열린다.
+# 같은 네트워크의 다른 기기에서 보려면 KSL_STREAM_HOST=0.0.0.0 으로 명시한다.
+STREAM_HOST = os.getenv("KSL_STREAM_HOST", "127.0.0.1")
