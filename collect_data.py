@@ -11,6 +11,7 @@ import cv2
 import numpy as np
 import os
 import argparse
+import re
 import sys
 sys.path.append(os.path.dirname(os.path.abspath(__file__)))
 
@@ -18,6 +19,29 @@ from src.hand_tracker import HandTracker
 from config.settings import (
     KSL_LABELS, SEQUENCE_LENGTH, CAMERA_INDEX, PRESENCE_FLAG_START,
 )
+
+
+def next_index(save_dir):
+    """직접 모은 파일(NNNN.csv) 중 가장 큰 번호의 다음 번호.
+
+    같은 폴더의 AI Hub 변환본은 재학습 때 지워져 개수가 달라지므로 세지 않는다.
+    """
+    numbers = [int(m.group(1)) for f in os.listdir(save_dir)
+               if (m := re.fullmatch(r"([0-9]+)\.csv", f))]
+    return max(numbers, default=-1) + 1
+
+
+def save_sequence(save_dir, seq):
+    """다음 번호로 저장하고 경로를 돌려준다. 이미 있는 파일은 덮어쓰지 않는다."""
+    index = next_index(save_dir)
+    while True:
+        path = os.path.join(save_dir, f"{index:04d}.csv")
+        try:
+            with open(path, "x") as f:
+                np.savetxt(f, seq, delimiter=",")
+            return path
+        except FileExistsError:
+            index += 1
 
 
 def collect(word, num_samples, output_dir="data/landmarks"):
@@ -28,20 +52,20 @@ def collect(word, num_samples, output_dir="data/landmarks"):
     save_dir = os.path.join(output_dir, word)
     os.makedirs(save_dir, exist_ok=True)
 
-    existing = len([f for f in os.listdir(save_dir) if f.endswith(".csv")])
-    print(f"[Collect] Word: '{word}' | Existing: {existing} | Target: {num_samples}")
+    print(f"[Collect] Word: '{word}' | Next: {next_index(save_dir):04d}.csv | "
+          f"Target: {num_samples}")
 
     tracker = HandTracker()
     cap = cv2.VideoCapture(CAMERA_INDEX)
 
-    sample_count = existing
+    saved = 0
     sequence_buffer = []
     collecting = False
 
     print("\n  [SPACE] — 수집 시작/정지")
     print("  [q]     — 종료\n")
 
-    while sample_count < existing + num_samples:
+    while saved < num_samples:
         ret, frame = cap.read()
         if not ret:
             break
@@ -49,7 +73,7 @@ def collect(word, num_samples, output_dir="data/landmarks"):
 
         landmarks = tracker.extract_landmarks(frame)
 
-        status = f"Collecting: {collecting} | Saved: {sample_count - existing}/{num_samples}"
+        status = f"Collecting: {collecting} | Saved: {saved}/{num_samples}"
         cv2.putText(frame, f"Word: {word}", (10, 30),
                     cv2.FONT_HERSHEY_SIMPLEX, 0.8, (0, 255, 0), 2)
         cv2.putText(frame, status, (10, 65),
@@ -72,10 +96,9 @@ def collect(word, num_samples, output_dir="data/landmarks"):
 
             if len(sequence_buffer) == SEQUENCE_LENGTH:
                 seq = np.array(sequence_buffer)
-                fname = os.path.join(save_dir, f"{sample_count:04d}.csv")
-                np.savetxt(fname, seq, delimiter=",")
+                fname = save_sequence(save_dir, seq)
                 print(f"  Saved: {fname}")
-                sample_count += 1
+                saved += 1
                 sequence_buffer = []
                 collecting = False
 
@@ -93,7 +116,7 @@ def collect(word, num_samples, output_dir="data/landmarks"):
     cap.release()
     cv2.destroyAllWindows()
     tracker.release()
-    print(f"\n[Collect] Done. Total saved for '{word}': {sample_count - existing}")
+    print(f"\n[Collect] Done. Total saved for '{word}': {saved}")
 
 
 if __name__ == "__main__":

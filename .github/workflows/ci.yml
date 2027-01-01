@@ -66,3 +66,4 @@ jobs:
           python tests/test_source_naming.py
           python tests/test_server_download.py
           python tests/test_run_training.py
+          python tests/test_collect_data.py
