@@ -19,8 +19,13 @@ fi
 """
 
 
-def _run(tmp, writes_model):
-    words = os.path.join(tmp, "data", "landmarks", "나")
+def _run(tmp, writes_model, linked=False):
+    landmarks = os.path.join(tmp, "data", "landmarks")
+    if linked:  # 데이터를 다른 디스크에 두고 링크로 연결한 경우
+        os.makedirs(os.path.join(tmp, "storage"))
+        os.makedirs(os.path.join(tmp, "data"))
+        os.symlink(os.path.join(tmp, "storage"), landmarks)
+    words = os.path.join(landmarks, "나")
     augmented = os.path.join(tmp, "data", "augmented", "나")
     dataset = os.path.join(tmp, "dataset", "NIA_SL_WORD0001_REAL01_F")
     venv_bin = os.path.join(tmp, "venv", "bin")
@@ -62,6 +67,16 @@ def test_keeps_collected_data():
     print("[PASS] test_keeps_collected_data")
 
 
+def test_cleans_through_symlink():
+    """data/landmarks가 링크여도 변환본만 지우고 링크와 직접 모은 파일은 남긴다."""
+    with tempfile.TemporaryDirectory() as tmp:
+        proc, words, _art = _run(tmp, writes_model=True, linked=True)
+        assert proc.returncode == 0, proc.stdout + proc.stderr
+        assert os.listdir(words) == ["0000.csv"], os.listdir(words)
+        assert os.path.islink(os.path.join(tmp, "data", "landmarks"))
+    print("[PASS] test_cleans_through_symlink")
+
+
 def test_stops_without_new_model():
     with tempfile.TemporaryDirectory() as tmp:
         proc, _words, art = _run(tmp, writes_model=False)
@@ -73,5 +88,6 @@ def test_stops_without_new_model():
 if __name__ == "__main__":
     assert shutil.which("bash")
     test_keeps_collected_data()
+    test_cleans_through_symlink()
     test_stops_without_new_model()
     print("\nAll tests done.")

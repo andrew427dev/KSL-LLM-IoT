@@ -42,7 +42,8 @@ fi
 # 변환본(<디렉터리명>__wNN.csv, 구버전 aihub_NNNN.csv)만 지운다.
 # collect_data.py로 직접 모은 파일(NNNN.csv)은 남겨 함께 학습한다.
 if [ -d data/landmarks ]; then
-    find data/landmarks -type f \( -name '*__w[0-9]*.csv' -o -name 'aihub_*.csv' \) -delete
+    # 끝의 /는 data/landmarks가 심볼릭 링크일 때도 그 안을 찾게 한다.
+    find data/landmarks/ -type f \( -name '*__w[0-9]*.csv' -o -name 'aihub_*.csv' \) -delete
 fi
 rm -rf data/augmented
 if [ ${#ANGLES[@]} -gt 0 ]; then
