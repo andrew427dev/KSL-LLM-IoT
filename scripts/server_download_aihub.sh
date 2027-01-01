@@ -16,7 +16,12 @@ done
 
 N_SIGNERS="${1:-3}"
 KEY_FILE="${KEY_FILE:-/mnt/data/ksl/.aihub_key}"
-KEY="$(cat "$KEY_FILE")"
+# aihubshell은 -aihubapikey가 없으면 AIHUB_APIKEY를 읽는다. 명령줄 인자로 넘기면
+# 같은 서버의 다른 사용자가 프로세스 목록에서 볼 수 있어 환경 변수로 넘긴다.
+# 남은 위험: aihubshell이 안에서 부르는 curl은 키를 헤더 인자로 쓰므로,
+# 받는 동안에는 curl 프로세스에 키가 보일 수 있다.
+AIHUB_APIKEY="$(cat "$KEY_FILE")"
+export AIHUB_APIKEY
 DEST="${DEST:-/mnt/data/ksl/aihub_full}"
 WORK="${WORK:-/mnt/data/ksl/aihub_dl}"
 mkdir -p "$DEST/라벨링데이터/REAL/WORD" "$DEST/morpheme" "$WORK"
@@ -35,7 +40,7 @@ cd "$WORK"
 
 echo "=== [1] 형태소 매핑 (110MB) ==="
 if [ ! -e "$DEST/.morpheme_done" ]; then
-    aihubshell -mode d -datasetkey 103 -filekey "$MORPHEME_KEY" -aihubapikey "$KEY"
+    aihubshell -mode d -datasetkey 103 -filekey "$MORPHEME_KEY"
     # aihubshell은 인증 실패·승인 만료 시에도 exit 0을 반환할 수 있다 → zip 0개 무음 실패 사전 차단
     if [ -z "$(find . -name "*.zip" -print -quit)" ]; then
         echo "ERROR: 형태소 zip 0개 다운로드 — API 키·승인 상태 확인 후 재실행" >&2; exit 1
@@ -56,7 +61,7 @@ for i in $(seq 1 "$N_SIGNERS"); do
     fi
     echo "  [시연자 $i] filekey=$fk 다운로드 중..."
     df -h / | tail -1
-    aihubshell -mode d -datasetkey 103 -filekey "$fk" -aihubapikey "$KEY"
+    aihubshell -mode d -datasetkey 103 -filekey "$fk"
 
     # aihubshell은 인증 실패·승인 만료 시에도 exit 0을 반환할 수 있다(함정 2-W 류).
     # zip이 0개면 아래 while 루프가 한 번도 안 돌고 marker만 touch돼 무음 실패가 된다 → 사전 차단.
