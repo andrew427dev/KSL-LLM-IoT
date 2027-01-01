@@ -29,7 +29,7 @@ Team: Lee Sung-joon · Bae Jin-gyu
 
 ## 약 94%를 71.68%로 바로잡은 과정
 
-같은 모델인데 학습 도구인 Keras와 기기용 TFLite의 정확도가 달랐습니다. 평가 순서와 상태 초기화 여부를 바꿔 비교해, TFLite에서 앞 동작의 LSTM 상태가 다음 동작까지 남는 것을 찾았습니다. 평가 데이터에 같은 단어가 모여 있어 이 상태가 정확도를 부풀렸습니다.
+같은 모델인데 기기용 TFLite는 [약 94%, 학습 도구인 Keras는 약 71%](docs/evaluation.md#정확도가-부풀려진-원인)로 정확도가 달랐습니다. 평가 순서와 상태 초기화 여부를 바꿔 비교해, TFLite에서 앞 동작의 LSTM 상태가 다음 동작까지 남는 것을 찾았습니다. 평가 데이터에 같은 단어가 모여 있어 이 상태가 정확도를 부풀렸습니다.
 
 | 조건 | TFLite 정확도 |
 |---|---|
@@ -42,7 +42,7 @@ Team: Lee Sung-joon · Bae Jin-gyu
 
 | 항목 | 결과 | 조건 |
 |---|---|---|
-| 단어 분류 정확도 | [71.68%](docs/evaluation.md#결과와-측정-조건) | 학습에 쓰지 않은 시연자 [2명의 샘플 2,595개](docs/evaluation.md#결과와-측정-조건), 단어 [30개](config/settings.py) |
+| 단어 분류 정확도 | [71.68%](docs/evaluation.md#결과와-측정-조건) | 학습에 쓰지 않은 시연자 [2명의 샘플 2,595개](docs/evaluation.md#결과와-측정-조건), 단어 [30개](config/settings.py). 샘플은 영상을 [1초 길이(30프레임)](convert_aihub.py)로 자른 것이라 영상 수와 다름 |
 | 기기 실행 속도 | [약 6.4 FPS](docs/evaluation.md#속도-기록) | Raspberry Pi 4B. 목표였던 [20 FPS](docs/evaluation.md#속도-기록)에는 미치지 못함 |
 
 ![단어 30개의 혼동행렬. 대각선은 바르게 맞힌 샘플 수](docs/confusion_matrix.png)
@@ -86,13 +86,16 @@ python src/main.py    # q 키로 종료
 
 ### 기기에서
 
+결선, 카메라와 LCD 설정, 버튼 사용법은 [사용 설명서](USER_MANUAL.md)에 있습니다. Raspberry Pi에서도 Python 3.11 가상 환경을 씁니다. [설치 안내](USER_MANUAL.md#2-최초-설치-라즈베리파이)대로 uv로 먼저 만든 뒤, 저장소 폴더에서 실행합니다.
+
 ```bash
-pip install -r requirements-rpi.txt
+source .venv/bin/activate
+uv pip install -r requirements-rpi.txt
 cp .env.example .env    # GEMINI_API_KEY 입력. 비우면 단어만 이어서 출력
 python src/main.py
 ```
 
-학습한 모델을 `model/ksl_model.tflite`에 두어야 단어를 인식합니다. 모델 파일은 저장소에 없습니다. 설치, 결선, 버튼 사용법은 [사용 설명서](USER_MANUAL.md)에 있습니다.
+학습한 모델을 `model/ksl_model.tflite`에 두어야 단어를 인식합니다. 모델 파일은 저장소에 없습니다.
 
 ### 학습
 
