@@ -13,7 +13,8 @@ tflite-runtime>=2.13.0
 numpy>=1.24.0,<2.0
 
 # Gemini API (신 SDK — google-generativeai는 EOL)
-google-genai>=0.3.0
+# 1.56.0부터 thinking_level="minimal"을 지원한다
+google-genai>=1.56.0
 
 # TTS
 gTTS>=2.3.0

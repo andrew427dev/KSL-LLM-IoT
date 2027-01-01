@@ -31,7 +31,7 @@ import numpy as np
 
 from config.settings import (
     NUM_LANDMARKS, LEFT_SLOT_START, RIGHT_SLOT_START,
-    WRIST_VEC_START, PRESENCE_FLAG_START,
+    PRESENCE_FLAG_START,
 )
 from src.feature_format import build_feature_vector
 from src.hand_tracker import HandTracker
@@ -72,7 +72,7 @@ def runtime_vectors(mp4_path, n_frames, tracker):
         ret, frame = cap.read()
         if not ret:
             break
-        frame = cv2.flip(frame, 1)  # src/main.py:235와 동일
+        frame = cv2.flip(frame, 1)  # src/main.py 인식 루프와 동일
         out.append(tracker.extract_landmarks(frame, mirrored=True))
     cap.release()
     return out

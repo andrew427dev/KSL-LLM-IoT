@@ -20,7 +20,6 @@ import os
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import cv2
-import numpy as np
 
 from src.hand_tracker import HandTracker
 from src.classifier import KSLClassifier
@@ -32,8 +31,6 @@ def main():
 
     clf = KSLClassifier()  # 시간 리샘플 경로 — 운용과 동일한 전처리
     assert not clf._dummy, "운용 모델(ksl_model.tflite)이 필요하다"
-    inp = clf.input_details[0]
-    out = clf.output_details[0]
 
     cap = cv2.VideoCapture(CAMERA_INDEX)
     tracker = HandTracker()
@@ -61,10 +58,7 @@ def main():
             seq = clf._resample_window(time.monotonic())
             if seq is None:
                 continue
-            sequence = np.expand_dims(seq, axis=0)
-            clf.interpreter.set_tensor(inp["index"], sequence)
-            clf.interpreter.invoke()
-            p = clf.interpreter.get_tensor(out["index"])[0]
+            p = clf.infer(seq)  # 운용 분류기와 같은 추론 (LSTM 상태 초기화 포함)
             top = p.argsort()[-3:][::-1]
             elapsed = time.time() - t0
             print(

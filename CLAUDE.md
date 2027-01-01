@@ -8,7 +8,7 @@
 
 ## 0. 프로젝트 개요 (1줄 요약)
 
-라즈베리파이 4B에서 카메라 → MediaPipe → LSTM(TFLite) → Gemini 2.5 Flash → TTS/LCD 로 이어지는 실시간 한국 수어(KSL) 번역기.
+라즈베리파이 4B에서 카메라 → MediaPipe → LSTM(TFLite) → Gemini 3.5 Flash-Lite → TTS/LCD 로 이어지는 실시간 한국 수어(KSL) 번역기.
 
 ---
 
@@ -22,11 +22,11 @@
 |------------------|------------------------|
 | `config/settings.py` 의 `KSL_LABELS` | §3.3 등록 단어 표 |
 | `config/settings.py` 의 `TRIGGER_WORD`, `SILENCE_TRIGGER_SEC`, `DUPLICATE_FILTER_SEC`, `CONFIDENCE_THRESHOLD`, `SEQUENCE_LENGTH` | §0 한눈에 보기, §2.1 `.env` 표, §3.2 동작 순서 |
-| `config/settings.py` 의 `BUZZER_PIN`, `LCD_I2C_ADDRESS`, `LCD_NUM_COLS/ROWS`, `CAMERA_*` | §1.1 하드웨어 표, §2.1 `.env` 표 |
+| `config/settings.py` 의 `BUZZER_PIN`, `LCD_I2C_ADDRESS`, `LCD_NUM_COLS`, `CAMERA_*` | §1.1 하드웨어 표, §2.1 `.env` 표 |
 | `config/settings.py` 의 `GEMINI_MODEL` | §0 한눈에 보기, §9 변경 이력 |
-| `.env.example` 항목 추가/삭제 | §2.1 `.env` 필수 항목 표 |
+| `.env.example` 항목 추가/삭제 | §2.1 `.env` 항목 표 |
 | `requirements.txt` / `requirements-rpi.txt` 의 주요 패키지 | §1.2 소프트웨어 |
-| `src/main.py` 의 키바인딩(`q` 등), CLI 인자, 카메라 자동감지 로직, `CameraReader` 백엔드(opencv/rpicam/picamera2), `KSL_HEADLESS` 환경변수, `beep()` 동작 | §3.1·§3.4·§1.1 카메라 행·§6 트러블슈팅 |
+| `src/main.py` 의 키바인딩(`q` 등), CLI 인자, 카메라 자동감지 로직, `CameraReader` 백엔드(opencv/rpicam/picamera2), `KSL_HEADLESS`·`KSL_STREAM`·`KSL_STREAM_HOST` 환경변수, `beep()` 동작 | §3.1·§3.4·§1.1 카메라 행·§6 트러블슈팅 |
 | `src/sentence_builder.py` 의 공개 API(`add_word`/`check_silence_trigger`/`poll_sentence`/`get_buffer_preview`), Gemini SDK 패키지명/`Client` 호출 방식 | §0 한눈에 보기 (파이프라인), §2.1 `.env` 표, §9 changelog (SDK 변경은 운용자에게 가시) |
 | `src/lcd_display.py` 의 공개 메서드 시그니처, 비동기 큐 정책 | §6 트러블슈팅 (LCD 무반응 케이스) |
 | 파일 전송 워크플로(scp/pscp/psftp/WinSCP/git pull) 변경 | §5.1 PuTTY로 파일 전송 |
@@ -74,7 +74,7 @@
 ## 2. 코드 변경 규칙
 
 ### 2.1 하드웨어/환경 분기
-- `src/main.py:27-34`처럼 `RPi.GPIO` 임포트는 **try/except로 감싸 PC 개발이 가능**해야 한다. 이 규약을 깨지 말 것.
+- `src/main.py` 상단처럼 `RPi.GPIO` 임포트는 **try/except로 감싸 PC 개발이 가능**해야 한다. 이 규약을 깨지 말 것.
 - 카메라는 OpenCV → rpicam-vid 서브프로세스 → picamera2 순서로 자동 폴백한다(`CameraReader`). RPi에서는 picamera2가 `python3-libcamera` ABI 제약으로 불가해 **rpicam-vid가 실질 백엔드**다. 새 카메라 백엔드 추가 시 같은 패턴 유지.
 
 ### 2.2 설정 우선순위
@@ -85,7 +85,10 @@
 - 새 라벨 추가 = 데이터 재수집 + 모델 재학습 필요. **단순 라벨만 추가하고 끝내지 말 것** — 변경 이력에 학습 필요 여부를 명시.
 - `TRIGGER_WORD`("완료")는 항상 `KSL_LABELS`의 마지막 원소로 유지.
 
-### 2.4 테스트
+### 2.4 TFLite 추론
+- 추론은 `KSLClassifier.infer()`로 한다. 직접 `invoke()`하면 LSTM 상태 초기화를 빠뜨려 결과가 섞인다(`docs/evaluation.md`).
+
+### 2.5 테스트
 - 글로벌 규칙에 따라 코드 변경 시 관련 테스트 갱신. 테스트 위치는 `tests/`.
 - 라즈베리파이 전용 코드(`RPi.GPIO`, `picamera2`)는 mock 또는 skip 처리.
 
@@ -98,7 +101,9 @@
 | `data/raw/` | 원본 영상 | ✗ |
 | `data/landmarks/<단어>/*.csv` | 랜드마크 시퀀스 | ✗ (크기 큼) |
 | `data/augmented/` | 증강 데이터 | ✗ |
-| `model/ksl_model.tflite` | 배포 모델 | △ (릴리스 태그 시 LFS) |
+| `model/ksl_model.tflite` | 배포 모델 | ✗ |
+| `model/holdout.json`, `model/confusion_matrix.png` | 학습·평가 산출물 | ✗ |
+| `docs/evaluation.md`, `docs/confusion_matrix.png` | 정확도 근거 | ✓ |
 | `.env` | 비밀값 | ✗ (절대 금지) |
 | `USER_MANUAL.md` | 사용자 매뉴얼 | ✓ |
 | `README.md` | 개발자 소개 | ✓ |

@@ -1,321 +1,136 @@
 # KSL-LLM-IoT
-## Real-Time Korean Sign Language Recognition with LLM-based Natural Language Generation on Edge Devices
 
-> **IoT Systems Term Project — HUFS Spring 2026**
-> Team: Lee Sung-joon · Bae Jin-gyu
+> A Raspberry Pi device that recognizes [30 Korean Sign Language words](config/settings.py) and turns them into spoken Korean sentences.
+> Term project for an IoT Systems course (HUFS, Spring 2026), built by a team of two.
+> We found that LSTM state carried over between TFLite inferences, and corrected the reported accuracy from [about 94% to 71.68%](docs/evaluation.md).
 
----
+한국수어 [단어 30개](config/settings.py)를 알아보고, 단어를 이어 한국어 문장으로 말해 주는 장치입니다. Raspberry Pi 4B에서 돌아갑니다.
 
-## 📌 Project Overview
+![Raspberry Pi 4B에 LCD, 부저, LED, 버튼, 웹캠, 스피커를 연결한 결선도](docs/wiring_diagram.png)
 
-This project builds a real-time Korean Sign Language (KSL) translation system running entirely on a **Raspberry Pi 4B**. Recognized sign words are passed to a **Large Language Model (Gemini API)** to generate natural Korean sentences, which are then delivered as voice output via TTS and displayed on an I2C LCD.
+## 만든 이유와 전체 흐름
 
-**Pipeline:**
-```
-Camera → MediaPipe Hands (2 hands, handedness-aware)
-       → 131-dim feature (wrist-relative + intra-hand scale norm
-                          + wrist-to-wrist vector + presence flags)
-       → LSTM Classifier (TFLite)
-       → Word Buffer → Gemini API → TTS + LCD Output
+한국수어를 쓰는 사람과 수어를 모르는 사람 사이에는 통역 없이 대화하기 어려운 순간이 있습니다. 단어를 맞히는 데서 끝내지 않고, 문장과 음성까지 이어지는 작은 장치를 만들어 보려고 했습니다.
+
+```text
+카메라 → MediaPipe로 두 손 위치 추출 → LSTM(TFLite)으로 단어 분류
+      → 완료 버튼 → Gemini가 문장 생성 → 스피커(한국어)와 LCD(영어)
 ```
 
----
+손 인식과 단어 분류는 기기 안에서 합니다. 문장은 Gemini API, 음성은 Google의 gTTS를 씁니다. 인터넷이 없으면 단어를 그대로 이어 보여 주고, 음성은 기기에 설치된 엔진을 씁니다.
 
-## 🛠 Tech Stack
+## 역할
 
-| Category | Technology |
-|----------|-----------|
-| Hardware | Raspberry Pi 4B, Pi Camera (v1 / v2 / Module 3), I2C LCD 20×4, GPIO Buzzer, Status LED, Push buttons ×4 (complete + undo + persona ×2) |
-| Language | Python **3.11** (mediapipe has no aarch64 wheels for Python 3.13 as of this writing) |
-| CV | MediaPipe Hands, OpenCV 4 |
-| AI/ML | TensorFlow (PC training) / `tflite-runtime` (RPi inference) |
-| LLM | Google Gemini 2.5 Flash via `google-genai` SDK |
-| TTS | gTTS + pygame (online) / pyttsx3 (offline fallback) |
-| IoT | `RPi.GPIO`, `smbus2`, libcamera / `rpicam-vid` |
+Team: Lee Sung-joon · Bae Jin-gyu
 
----
+- **Lee Sung-joon(팀장):** 모델 학습과 데이터 증강을 설계하고 하드웨어를 결선했습니다. 평가 코드와 기기의 추론 코드를 고쳤습니다.
+- **Bae Jin-gyu:** 데이터 증강과 모델 학습을 진행했습니다.
+- **함께:** 각자 정확도를 검증하고 교차 검증하던 중, 회의에서 두 수치가 다른 것을 발견했습니다. 평가 조건을 바꿔 비교하며 원인을 찾았습니다.
 
-## 📁 Project Structure
+## 약 94%를 71.68%로 바로잡은 과정
 
-```
-KSL-LLM-IoT/
-├── data/
-│   ├── raw/            # Raw video samples (not committed)
-│   ├── landmarks/      # Extracted MediaPipe landmark CSV files
-│   └── augmented/      # Augmented dataset
-├── model/
-│   ├── train.py        # LSTM training
-│   ├── augment.py      # Dataset augmentation
-│   ├── evaluate.py     # Model evaluation
-│   └── ksl_model.tflite  # Compiled TFLite model (not committed)
-├── src/
-│   ├── main.py             # Entry point, camera backends (OpenCV / rpicam-vid / picamera2)
-│   ├── hand_tracker.py     # MediaPipe → 131-dim feature (handedness slots, x-fallback)
-│   ├── feature_format.py   # Shared 131-dim layout + normalization (train/serve single source)
-│   ├── classifier.py       # TFLite inference (dummy fallback, stale-buffer reset)
-│   ├── sentence_builder.py # Word buffer + google-genai (offline fallback, dual-persona cache)
-│   ├── button_input.py     # Physical buttons (complete + undo + persona ×2, queue-based)
-│   ├── tts_output.py       # gTTS / pyttsx3 voice output (async)
-│   └── lcd_display.py      # I2C LCD controller (async queue)
-├── config/
-│   └── settings.py     # API keys, thresholds, constants
-├── docs/
-│   ├── wiring_diagram.png
-│   └── generate_wiring_diagram.py
-├── scripts/                # GPU-server training pipeline (deploy/upload/setup/train/fetch)
-├── tools/
-│   └── verify_aihub_alignment.py  # AI Hub ↔ MediaPipe axis alignment measurement
-├── tests/
-├── collect_data.py         # Landmark CSV collection (PC webcam)
-├── convert_aihub.py        # AI Hub keypoint JSON → 131-dim CSV (--exact matching)
-├── make_dummy_model.py     # Smoke-test dummy TFLite generator
-├── requirements.txt        # PC: training + dev
-├── requirements-rpi.txt    # RPi: inference only
-├── .env.example
-├── .gitignore
-├── USER_MANUAL.md          # End-user operating guide (Korean)
-├── CONTRIBUTING.md
-├── CLAUDE.md               # AI agent guidelines for this repo
-└── README.md
-```
+같은 모델인데 기기용 TFLite는 [약 94%, 학습 도구인 Keras는 약 71%](docs/evaluation.md#정확도가-부풀려진-원인)로 정확도가 달랐습니다. 평가 순서와 상태 초기화 여부를 바꿔 비교해, TFLite에서 앞 동작의 LSTM 상태가 다음 동작까지 남는 것을 찾았습니다. 평가 데이터에 같은 단어가 모여 있어 이 상태가 정확도를 부풀렸습니다.
 
----
+| 조건 | TFLite 정확도 |
+|---|---|
+| 고치기 전 | [약 94%](docs/evaluation.md#결과와-측정-조건) |
+| 추론마다 상태를 초기화한 뒤 | [71.68%](docs/evaluation.md#결과와-측정-조건) |
 
-## 🗂 KSL Word List (30 words)
+모델의 성능을 높인 것이 아니라 잘못 잰 수치를 바로잡은 일입니다. 비교 방법과 고친 코드는 [평가 기록](docs/evaluation.md#정확도가-부풀려진-원인)에 있습니다.
 
-| Category | Words |
-|----------|-------|
-| Pronouns / Response | 나, 당신, 좋다, 싫다, 맞다 |
-| Verbs | 가다, 오다, 서다, 자다, 주다 |
-| States | 배고프다, 목마르다, 아프다, 피곤하다, 춥다, 덥다, 슬프다, 화나다 |
-| Emotion / Intent | 행복, 감사, 부탁, 돕다 |
-| Daily Nouns | 밥, 병원, 의사, 엄마, 가족, 친구, 얼마 |
-| System | **완료** (transmit trigger sign) |
+## 결과와 측정 조건
 
-The word list matches AI Hub sign-language dataset headwords exactly (revised 2026-06-10; see `convert_aihub.py --exact`). Sentence generation is triggered by the **physical complete button** (GPIO5) or the `완료` sign. Silence auto-complete is disabled by default (`SILENCE_TRIGGER_SEC=0`) to avoid conflicting with the undo button; set it to a positive value to re-enable.
+| 항목 | 결과 | 조건 |
+|---|---|---|
+| 단어 분류 정확도 | [71.68%](docs/evaluation.md#결과와-측정-조건) | 학습에 쓰지 않은 시연자 [2명의 샘플 2,595개](docs/evaluation.md#결과와-측정-조건), 단어 [30개](config/settings.py). 샘플은 영상을 [1초 길이(30프레임)](convert_aihub.py)로 자른 것이라 영상 수와 다름 |
+| 기기 실행 속도 | [약 6.4 FPS](docs/evaluation.md#속도-기록) | Raspberry Pi 4B. 목표였던 [20 FPS](docs/evaluation.md#속도-기록)에는 미치지 못함 |
 
----
+![단어 30개의 혼동행렬. 대각선은 바르게 맞힌 샘플 수](docs/confusion_matrix.png)
 
-## 🔌 Hardware Connection
+2026년 6월의 기록입니다. 모델과 원자료가 저장소에 없어 다시 계산하지는 못했습니다.
 
-### Components
+## 설계에서 정한 것
 
-| Component | Spec | Notes |
-|-----------|------|-------|
-| Raspberry Pi 4B | RAM 4GB+, 64-bit Raspberry Pi OS (Bookworm or Trixie) | aarch64 |
-| Camera | USB webcam (`/dev/video0`) or Pi Camera v1 (OV5647) / v2 (IMX219) / Module 3 (IMX708) via CSI | Auto-detected (`CameraReader`) |
-| I2C LCD | 20×4, default address `0x27` | Address override via `LCD_I2C_ADDRESS` in `.env` |
-| Active Buzzer | 3.3V or 5V active type | Pin override via `BUZZER_PIN` in `.env` |
-| Status LED | Any LED + series resistor (220–330 Ω) | Mirrors the buzzer (visual feedback for deaf users); `LED_PIN` in `.env` |
-| Push Buttons ×4 | Momentary tactile switch | Complete + undo + persona ×2, internal pull-up (no external resistor) |
-| Speaker | USB-audio type: USB only · Active 3.5mm type: 3.5mm (audio) + USB/external 5V (power) | TTS playback |
-| microSD | 32GB+, Class 10 | OS + dataset + model |
-| Power | 5V / 3A USB-C | Required when camera + speaker run concurrently |
+- **학습과 기기가 같은 전처리 코드를 씁니다.** 두 손의 좌표를 [131개 값](src/feature_format.py)으로 바꾸는 코드를 한 곳에 두어, 학습할 때와 실행할 때 계산이 달라지지 않게 했습니다.
+- **프레임 수 대신 시간을 맞춥니다.** 학습 영상은 [초당 30프레임](config/settings.py)인데 기기는 더 느립니다. 최근 [1초를 30칸으로](src/classifier.py) 보간해 학습 때와 같은 길이로 맞춥니다.
+- **평가할 사람을 학습에서 뺍니다.** 같은 사람의 영상이 학습과 평가에 함께 들어가지 않도록 [시연자 단위로 나눕니다](model/data_split.py).
+- **데이터셋과 카메라의 좌표 방향을 비교했습니다.** 같은 영상으로 확인해 [x축을 뒤집어](docs/evaluation.md#좌표-정렬-기록) 변환합니다.
+- **소리와 빛으로 함께 알립니다.** 부저가 울릴 때 [LED도 켜져](src/main.py) 소리를 듣지 못해도 인식됐는지 알 수 있습니다.
 
-### Wiring (BCM pin numbers)
+## 실행
 
-| Signal | RPi Pin (BCM) | RPi Pin (Physical) | Component |
-|--------|---------------|-------------------|-----------|
-| 5V | — | Pin 2 | I2C LCD VCC |
-| GND | — | Pin 6 | I2C LCD GND |
-| SDA | GPIO2 | Pin 3 | I2C LCD SDA |
-| SCL | GPIO3 | Pin 5 | I2C LCD SCL |
-| Buzzer signal | **GPIO17** (default `BUZZER_PIN`) | Pin 11 | Active buzzer + |
-| Buzzer GND | — | Pin 6 | Active buzzer − (shared GND) |
-| LED signal | **GPIO22** (default `LED_PIN`) | Pin 15 | LED anode (+) via 220–330 Ω resistor |
-| LED GND | — | Pin 25 | LED cathode (−) — GND below SPI0 SCLK (Pin 23) |
-| Complete button | **GPIO5** (`BUTTON_COMPLETE_PIN`) | Pin 29 | Button leg A (leg B → GND Pin 6) |
-| Undo button | **GPIO6** (`BUTTON_UNDO_PIN`) | Pin 31 | Button leg A (leg B → GND Pin 6) |
-| Persona: polite | **GPIO13** (`BUTTON_PERSONA_POLITE_PIN`) | Pin 33 | Button leg A (leg B → GND Pin 6) |
-| Persona: friendly | **GPIO19** (`BUTTON_PERSONA_FRIENDLY_PIN`) | Pin 35 | Button leg A (leg B → GND Pin 6) |
-| Camera | — | USB port | USB webcam (`/dev/video0`; CSI Pi Camera also auto-detected) |
-| Audio (3.5mm) | — | 3.5mm jack | Active speaker audio in |
-| Audio power | — | USB port / external | Active speaker 5V power (USB-audio speaker: USB only) |
+Python 3.11이 필요합니다.
 
-Wiring diagram: [`docs/wiring_diagram.png`](docs/wiring_diagram.png) (regenerable with `python docs/generate_wiring_diagram.py`).
+### 기기 없이
 
-### Enabling Interfaces
-
-I2C is disabled by default on a fresh Raspberry Pi OS install. Enable once:
+카메라, API 키, 학습된 모델 없이 핵심 코드를 시험할 수 있습니다.
 
 ```bash
-sudo raspi-config
-# → Interface Options → I2C → Enable → Finish → Reboot
-```
-
-After reboot, verify hardware detection:
-
-```bash
-i2cdetect -y 1                    # I2C devices — expect entry at 0x27 (or configured address)
-rpicam-hello --timeout 2000       # Camera — expect libcamera init logs and frame capture
-```
-
----
-
-## ⚙️ Setup
-
-The project uses two distinct environments:
-
-- **PC** — dataset preparation, model training, code development.
-- **Raspberry Pi 4B** — real-time inference, hardware integration, demo.
-
-`mediapipe` does not publish aarch64 wheels for Python 3.13. Both environments require **Python 3.11**. On systems where Python 3.11 is not present (e.g., Raspberry Pi OS Trixie ships with 3.13), [`uv`](https://docs.astral.sh/uv/) downloads a prebuilt 3.11 binary without compilation.
-
-### A. PC Environment (training + development)
-
-```bash
-# A.1 Clone
 git clone https://github.com/andrew427dev/KSL-LLM-IoT.git
 cd KSL-LLM-IoT
-
-# A.2 Python 3.11 venv via uv
-curl -LsSf https://astral.sh/uv/install.sh | sh
-source ~/.bashrc
-uv venv --python 3.11
+python3.11 -m venv .venv
 source .venv/bin/activate
+pip install numpy python-dotenv
 
-# A.3 Install dependencies
-uv pip install -r requirements.txt
-
-# A.4 Configure env
-cp .env.example .env
-# Edit .env — GEMINI_API_KEY can stay empty; SentenceBuilder will run in offline fallback.
-
-# A.5 (optional) Smoke-test the pipeline before collecting data or training
-python make_dummy_model.py        # Generates a dummy model/ksl_model.tflite
-python src/main.py                # GUI mode; press 'q' to quit
+python tests/test_smoke.py            # 설정과 전처리
+python tests/test_classifier.py       # 실시간 분류
+python tests/test_live_inference.py   # LSTM 상태 초기화
 ```
 
-### B. Raspberry Pi Environment (inference deployment)
+웹캠이 있으면 전체 흐름도 볼 수 있습니다. 모델이 없으면 항상 첫 단어 `나`를 내는 시험 모드로 돌아갑니다.
 
 ```bash
-# B.1 System packages
-sudo apt update
-sudo apt install -y i2c-tools rpicam-apps libcap-dev libcamera-dev \
-                    pkg-config python3-dev build-essential
+pip install -r requirements.txt
+python src/main.py    # q 키로 종료
+```
 
-# B.2 Clone (or transfer the repo via pscp — see USER_MANUAL §5.1)
-git clone https://github.com/andrew427dev/KSL-LLM-IoT.git ~/Desktop/KSL-LLM-IoT
-cd ~/Desktop/KSL-LLM-IoT
+### 기기에서
 
-# B.3 Python 3.11 venv via uv
-curl -LsSf https://astral.sh/uv/install.sh | sh
-source ~/.bashrc
-uv venv --python 3.11
+결선, 카메라와 LCD 설정, 버튼 사용법은 [사용 설명서](USER_MANUAL.md)에 있습니다. Raspberry Pi에서도 Python 3.11 가상 환경을 씁니다. [설치 안내](USER_MANUAL.md#2-최초-설치-라즈베리파이)대로 uv로 먼저 만든 뒤, 저장소 폴더에서 실행합니다.
+
+```bash
 source .venv/bin/activate
-
-# B.4 RPi dependencies (tflite-runtime instead of full TensorFlow)
 uv pip install -r requirements-rpi.txt
-
-# B.5 Enable I2C and verify hardware
-#   (see "Hardware Connection — Enabling Interfaces" above)
-
-# B.6 Configure env
-cp .env.example .env
-nano .env
-# Required for LLM output: GEMINI_API_KEY=<your key>
-# (Key obtainable at https://aistudio.google.com — free tier available, subject to Google's quota)
-
-# B.7 Deploy the trained model
-#   Transfer model/ksl_model.tflite from PC to ~/Desktop/KSL-LLM-IoT/model/
-#   See USER_MANUAL.md §5.1 for pscp/psftp/WinSCP procedures.
-
-# B.8 Run
-python src/main.py                # GUI mode (requires attached display)
-KSL_HEADLESS=1 python src/main.py # Headless (SSH / PuTTY) — Ctrl+C to quit
+[ -f .env ] || cp .env.example .env    # 이미 있으면 그대로 둠. GEMINI_API_KEY를 비우면 단어만 이어서 출력
+python src/main.py
 ```
 
-### C. Data Collection & Training (PC)
+학습한 모델을 `model/ksl_model.tflite`에 두어야 단어를 인식합니다. 모델 파일은 저장소에 없습니다.
+
+### 학습
+
+AI Hub에서 데이터 이용 승인을 받아야 합니다.
 
 ```bash
-# C.1 Collect — repeat for each KSL label
-python collect_data.py --word 안녕 --samples 100
-# In-app: SPACE = start/stop, q = quit
-# Output: data/landmarks/<word>/0000.csv, 0001.csv, ...
-
-# C.2 (optional) Augment
+python convert_aihub.py --dataset <데이터셋 경로> --exact
 python model/augment.py --factor 3
-
-# C.3 Train → model/ksl_model.tflite
 python model/train.py
-
-# C.4 Evaluate
 python model/evaluate.py
 ```
 
-After training, transfer `model/ksl_model.tflite` to the Raspberry Pi (Section B.7).
+GPU 서버에서는 [`scripts/run_training.sh`](scripts/run_training.sh)가 이 순서를 한 번에 실행합니다.
 
-### D. Operation Modes
+## 시험
 
-| `GEMINI_API_KEY` | `model/ksl_model.tflite` | Behavior |
-|------------------|-------------------------|----------|
-| set | present | Full operation — LLM sentence generation, trained classifier |
-| set | absent | LLM works, classifier returns `KSL_LABELS[0]` (dummy mode) |
-| empty | present | Classifier works, sentences are space-joined word lists (offline fallback) |
-| empty | absent | Full smoke-test mode — pipeline runs end-to-end, no real recognition or generation |
+```bash
+pip install -r requirements.txt pytest
+python -m pytest tests
+```
 
-This matrix allows incremental bring-up: hardware → camera → classifier → LLM, each verifiable independently.
+[GitHub Actions](.github/workflows/ci.yml)는 카메라와 TensorFlow가 필요 없는 시험만 돌립니다. MediaPipe와 Gemini 설정을 확인하는 시험은 위 명령으로 직접 돌려야 합니다. Gemini 시험은 가짜 클라이언트를 쓰므로 API를 부르지 않습니다.
 
----
+## 한계
 
-## 📅 Development Schedule
+- 평가용 시연자가 [2명](docs/evaluation.md#결과와-측정-조건)이라 다른 사람에게서는 정확도가 다를 수 있습니다.
+- 학습 중 모델을 고르는 검증 데이터는 시연자 단위로 나누지 않았습니다([`model/train.py`](model/train.py)).
+- 기기의 처리 속도가 [약 6.4 FPS](docs/evaluation.md#속도-기록)라 빠른 동작은 놓칠 수 있습니다.
+- [`collect_data.py`](collect_data.py)는 시간이 아니라 프레임 수로 동작을 저장합니다. 느린 기기에서 모은 데이터는 학습 데이터보다 긴 시간을 담습니다.
+- picamera2로 카메라를 쓰면 빨강과 파랑이 바뀔 수 있습니다. 실제 기기에서 확인하지 못했습니다([`src/main.py`](src/main.py)).
+- 모델 변환 때문에 [TensorFlow 2.15](requirements.txt)를 씁니다. 함께 설치되는 Keras 2.15에는 알려진 취약점이 있으므로, 출처를 모르는 모델 파일은 열지 않아야 합니다.
+- 2027년 1월에 Gemini 모델을 [`gemini-3.5-flash-lite`](config/settings.py)로 바꿨습니다. 실제 API 호출은 확인하지 못했습니다.
 
-| Week | Period | Goal |
-|------|--------|------|
-| Week 1 | May 6–14 | Environment setup, hardware assembly |
-| Week 2 | May 14–21 | KSL data collection (30 words × 100 samples) |
-| Week 3 | May 21–28 | Model training, TFLite conversion |
-| Week 4 | May 28–Jun 1 | Pipeline integration, 1st presentation |
-| Week 5 | Jun 1–10 | Gemini API integration, refinement |
-| Week 6 | Jun 10–22 | Testing, demo video, final report |
+## 데이터 출처와 라이선스
 
----
-
-## 🎯 Evaluation Targets
-
-| Metric | Target |
-|--------|--------|
-| Word recognition accuracy | ≥ 85% |
-| Inference FPS on RPi 4B | ≥ 20 FPS |
-| LLM response latency | ≤ 2 sec |
-| End-to-end pipeline delay | ≤ 4 sec |
-
-> **Actual (RPi 4B, develop):** on-device inference is ~6.4 FPS — MediaPipe hand detection is the bottleneck, mitigated by 1-second time-resampling so the recognition window matches the 30 FPS training distribution. The ≥20 FPS target is **not met** and is addressed in Future Work. Recognition accuracy and end-to-end latency are reported in the final report.
-
----
-
-## 📖 Documentation
-
-- **[USER_MANUAL.md](USER_MANUAL.md)** — End-user operating guide (Korean). Daily operation, data collection, PuTTY file transfer (§5.1), troubleshooting (§6), changelog (§9).
-- **[CONTRIBUTING.md](CONTRIBUTING.md)** — Contribution guidelines.
-- **[CLAUDE.md](CLAUDE.md)** — AI agent guidelines and documentation update triggers for this repo.
-- **[docs/wiring_diagram.png](docs/wiring_diagram.png)** — Hardware wiring reference.
-
----
-
-## 📚 References
-
-### Papers
-
-1. Shin, J. et al. (2023). Dynamic Korean Sign Language Recognition Using Pose Estimation-Based and Attention-Based Neural Network. **IEEE Access**, 11, 143501–143513.
-2. Miah, A. S. M. et al. (2023). Korean Sign Language Recognition Using Transformer-Based Deep Neural Network. **Applied Sciences**, 13(5), 3029.
-3. Sánchez-Vicinaiz, T. J. et al. (2024). MediaPipe + CNN on Raspberry Pi. **Technologies**, 12(8), 124.
-4. Fang, S. et al. (2024). SignLLM: Sign Language **Production** LLMs (ICCV 2025). _\*수어 생성(Production) 모델이라 인식용 데이터 출처는 아님. LLM 접근법 참고용._
-
-### Public KSL datasets
-
-| # | 출처 | 규모 | 포맷 | 접근 |
-|---|------|------|------|------|
-| 1 | [KSL-Guide (KAIST, FG 2021)](https://github.com/ChelseaGH/KSL-Guide) | 121K 영상 / 2,000 문장 + 3,000 단어 | MP4 30FPS + 137 keypoint JSON (양손+몸+얼굴) | AI Hub 가입 + 한국인 한정 |
-| 2 | [KSL-77 (Yang et al., 2019)](https://github.com/Yangseung/KSL) | 1,540 영상 / 77 클래스 / 20 signers | RGB 255×255, Optical Flow, MP4 | Dropbox 직접 다운로드, 라벨은 Google Drive |
-| 3 | [musaru/KSL (Shin & Miah 2023 코드)](https://github.com/musaru/KSL) | KSL-77 기반 GCN 구현 | PyTorch + STGCN.ipynb, 47 pose landmark | 코드 공개 |
-| 4 | [AIRC-KETI/GKSL-dataset](https://github.com/AIRC-KETI/GKSL-dataset) | Gloss 레벨 KSL | (확인 필요) | LICENSE.md 별도 |
-| 5 | [KETI 응급 KSL (arXiv:1811.11436)](https://arxiv.org/abs/1811.11436) | 14,672 영상 / 419 단어 + 105 문장 | RGB + OpenPose | 비공개 가능성, 논문 contact 필요 |
-
-> 본 프로젝트의 30단어 인식 모델은 **AI Hub 수어 영상 데이터셋의 3D 키포인트**(시연자 16명)를 `convert_aihub.py --exact`로 프로젝트 131차원 포맷으로 변환해 학습한다. 좌표계 정렬(축 부호·등방 보정)은 `tools/verify_aihub_alignment.py`로 동일 영상의 MP4와 키포인트를 프레임 단위로 비교해 실측 검증했다. `collect_data.py`를 통한 **자체 수집**은 데모 화자 도메인 보강용으로 혼합 학습한다(future work). 위 표의 외부 데이터셋은 라벨 매핑·키포인트 정의(MediaPipe 21점 vs OpenPose/137점) 검토용 참고 목록이다.
-
----
-
-## 📜 License
-
-MIT License — See [LICENSE](LICENSE) for details.
+- 학습 데이터: [AI Hub 수어 영상](https://www.aihub.or.kr/aihubdata/data/view.do?dataSetSn=103). 데이터와 모델은 저장소에 넣지 않았습니다.
+- 단어의 표준 동작: [국립국어원 한국수어사전](https://sldict.korean.go.kr)
+- 코드: [MIT License](LICENSE)

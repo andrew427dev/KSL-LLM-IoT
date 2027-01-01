@@ -2,7 +2,7 @@
 
 > 실시간 한국 수어(KSL) → LLM 자연어 → 음성/LCD 출력 시스템
 > 대상 사용자: 라즈베리파이 4B 위에 본 시스템을 직접 설치·운용하는 사람
-> 최종 갱신: 2026-06-21
+> 최종 갱신: 2027-01-02
 
 ---
 
@@ -15,7 +15,7 @@
                                         [완료 버튼] 또는 "완료" 수어
                                                     │
                                                     ▼
-                                            Gemini 2.5 Flash
+                                         Gemini 3.5 Flash-Lite
                                                     │
                                           ┌─────────┴─────────┐
                                           ▼                   ▼
@@ -27,7 +27,7 @@
 - **문체 선택**: 버튼 2개 — 정중·친근 (비프 1/2회로 확인). 친근은 반말체
 - **초기화(undo) 버튼**(GPIO6): 단어 입력 중에는 마지막 단어 1개 제거(비프 짧게 3회), 문장 출력 후에는 현재 문체 문장만 다시 생성(비프 길게 1회)
 - **신호음·LED**: 단어 인식 시 부저+LED **짧게 1회**, 문장 완료/재생 시 **길게 1회**(페르소나 전환은 1/2회). LED는 부저와 동기 점멸 — 농인 사용자를 위한 시각 신호
-- **라이브 프리뷰**(선택): `KSL_STREAM=1`로 실행하면 같은 네트워크의 브라우저에서 `http://<RPi_IP>:8080/`로 인식 화면(카메라+랜드마크+버퍼)을 확인할 수 있다(헤드리스에서도 동작)
+- **라이브 프리뷰**(선택): `KSL_STREAM=1`로 실행하면 브라우저에서 인식 화면(카메라+랜드마크+버퍼)을 볼 수 있다(헤드리스에서도 동작). 기본은 실행한 기기에서만 `http://127.0.0.1:8080/`으로 열린다. 다른 기기에서 보려면 `KSL_STREAM_HOST=0.0.0.0`을 함께 지정하고 `http://<RPi_IP>:8080/`을 연다. 인증이 없어 같은 네트워크의 누구나 영상을 볼 수 있다
 
 ---
 
@@ -49,6 +49,24 @@
 
 > 결선도: [`docs/wiring_diagram.png`](docs/wiring_diagram.png)
 > (`docs/generate_wiring_diagram.py`로 재생성 가능)
+
+결선 (GPIO는 BCM 번호):
+
+| 신호 | GPIO | 물리 핀 | 연결할 곳 |
+|------|------|---------|-----------|
+| 5V | — | 2 | LCD VCC |
+| GND | — | 6 | LCD GND, 부저(−), 버튼 공통 |
+| SDA | 2 | 3 | LCD SDA |
+| SCL | 3 | 5 | LCD SCL |
+| 부저 | 17 | 11 | 부저(+) |
+| LED | 22 | 15 | 저항(220~330Ω) → LED(+) |
+| LED GND | — | 25 | LED(−) |
+| 완료 버튼 | 5 | 29 | 버튼 한쪽 |
+| 초기화 버튼 | 6 | 31 | 버튼 한쪽 |
+| 정중 버튼 | 13 | 33 | 버튼 한쪽 |
+| 친근 버튼 | 19 | 35 | 버튼 한쪽 |
+| 카메라 | — | USB | 웹캠 |
+| 오디오 | — | 3.5mm 잭, USB | 스피커 음성, 전원 |
 
 ### 1.2 소프트웨어
 
@@ -79,19 +97,19 @@ source .venv/bin/activate
 # 3) 의존성 (RPi에서는 RPi 전용 파일 사용)
 uv pip install -r requirements-rpi.txt
 
-# 4) 환경변수 파일 생성
-cp .env.example .env
+# 4) 환경변수 파일 생성 (이미 있으면 그대로 둔다)
+[ -f .env ] || cp .env.example .env
 nano .env       # GEMINI_API_KEY 등 채우기
 
 # 5) 학습된 모델 배치
 #    PC에서 학습한 model/ksl_model.tflite 를 그대로 같은 경로에 복사
 ```
 
-### 2.1 `.env` 필수 항목
+### 2.1 `.env` 항목
 
 | 키 | 의미 | 기본값 |
 |----|------|--------|
-| `GEMINI_API_KEY` | Gemini 2.5 Flash API 키 (필수) | — |
+| `GEMINI_API_KEY` | Gemini API 키. 비우면 문장 대신 단어만 이어서 출력 | (비움) |
 | `MODEL_PATH` | TFLite 모델 경로 | `model/ksl_model.tflite` |
 | `CONFIDENCE_THRESHOLD` | 단어 확정 임계 신뢰도 (0~1) | `0.85` |
 | `SEQUENCE_LENGTH` | 시퀀스 프레임 수 | `30` |
@@ -110,6 +128,10 @@ nano .env       # GEMINI_API_KEY 등 채우기
 | `NO_HAND_RESET_FRAMES` | 연속 미검출 시 인식 버퍼 초기화 프레임 수 | `10` |
 | `KSL_LABELS_OVERRIDE` | (학습 실험 전용) 단어 목록 대체 — 운용 시 비움 | (비움) |
 | `SENTENCE_PERSONA` | 문장 생성 문체 — `정중`/`친근` | `정중` |
+| `MP_MODEL_COMPLEXITY` | 손 검출 모델 — `0` 빠름, `1` 정밀 | `0` |
+| `KSL_HEADLESS` | `1` 창 없이 실행, `0` 창 표시. 지정하지 않으면 리눅스는 `DISPLAY`로 판단하고 macOS·Windows는 창을 띄운다 | (지정 안 함) |
+| `KSL_STREAM` | 영상 미리보기. `1`이면 8080 포트, 다른 숫자면 그 포트 | (꺼짐) |
+| `KSL_STREAM_HOST` | 미리보기를 열 주소. `0.0.0.0`이면 같은 네트워크에 공개. 비우면 기본값 | `127.0.0.1` |
 
 > LCD 주소가 불명확한 경우 `i2cdetect -y 1`로 I2C 버스 상의 장치를 확인한다.
 
@@ -170,7 +192,7 @@ Show your sign...
 
 ```bash
 # config/settings.py 의 KSL_LABELS 에 단어가 등록되어 있어야 함
-python collect_data.py --word 안녕 --samples 100
+python collect_data.py --word 나 --samples 100
 ```
 
 조작:
@@ -178,8 +200,9 @@ python collect_data.py --word 안녕 --samples 100
 - **q** : 종료
 
 - 시퀀스 길이는 `SEQUENCE_LENGTH`(기본 30프레임) 단위로 자동 저장됩니다.
+- 알려진 문제: 시간이 아니라 프레임 수로 저장한다. 30 FPS보다 느린 기기에서는 1초보다 긴 동작이 한 샘플이 되어 학습 데이터와 어긋난다.
 - 저장 위치: `data/landmarks/<단어>/0000.csv`, `0001.csv`, ...
-- 이어찍기 지원: 기존 파일 개수부터 번호가 이어집니다.
+- 이어찍기 지원: 숫자 이름 파일 중 가장 큰 번호의 다음 번호부터 저장합니다. AI Hub 변환본은 번호에 영향을 주지 않으며, 이미 있는 파일은 덮어쓰지 않습니다.
 
 ### 4.1 데이터 수집 기준
 
@@ -226,7 +249,7 @@ PuTTY 설치 시 같은 디렉터리(`C:\Program Files\PuTTY\`)에 `pscp.exe`(sc
 
 RPi에서:
 ```bash
-hostname -I            # 예: 192.168.0.50
+hostname -I            # 아래의 <RPi_IP>에 넣을 값
 ```
 
 #### ② pscp — 단발 명령으로 전송
@@ -235,16 +258,16 @@ Windows PowerShell 또는 cmd에서 실행한다 (PuTTY 창이 아니다).
 
 ```cmd
 :: 단일 파일 (PC → RPi)
-pscp "C:\Users\DOCTOR\Desktop\coding\college_4-1\iot_system\KSL-LLM-IoT\src\main.py" tocomboy@192.168.0.50:/home/tocomboy/Desktop/KSL-LLM-IoT/src/main.py
+pscp "<저장소 경로>\src\main.py" <사용자>@<RPi_IP>:/home/<사용자>/Desktop/KSL-LLM-IoT/src/main.py
 
 :: 디렉터리 재귀 (-r)
-pscp -r "C:\...\KSL-LLM-IoT\src" tocomboy@192.168.0.50:/home/tocomboy/Desktop/KSL-LLM-IoT/
+pscp -r "<저장소 경로>\src" <사용자>@<RPi_IP>:/home/<사용자>/Desktop/KSL-LLM-IoT/
 
 :: 학습 모델 (PC → RPi)
-pscp "C:\...\KSL-LLM-IoT\model\ksl_model.tflite" tocomboy@192.168.0.50:/home/tocomboy/Desktop/KSL-LLM-IoT/model/
+pscp "<저장소 경로>\model\ksl_model.tflite" <사용자>@<RPi_IP>:/home/<사용자>/Desktop/KSL-LLM-IoT/model/
 
 :: 역방향 (RPi → PC)
-pscp -r tocomboy@192.168.0.50:/home/tocomboy/Desktop/KSL-LLM-IoT/data/landmarks "C:\...\KSL-LLM-IoT\data\"
+pscp -r <사용자>@<RPi_IP>:/home/<사용자>/Desktop/KSL-LLM-IoT/data/landmarks "<저장소 경로>\data\"
 ```
 
 PATH에 pscp가 없을 경우 풀경로 호출:
@@ -255,15 +278,15 @@ PATH에 pscp가 없을 경우 풀경로 호출:
 #### ③ psftp — 대화형 세션으로 여러 파일 전송
 
 ```cmd
-psftp tocomboy@192.168.0.50
+psftp <사용자>@<RPi_IP>
 ```
 
 ```
-psftp> cd /home/tocomboy/Desktop/KSL-LLM-IoT/src
-psftp> lcd C:\...\KSL-LLM-IoT\src
+psftp> cd /home/<사용자>/Desktop/KSL-LLM-IoT/src
+psftp> lcd <저장소 경로>\src
 psftp> put main.py
 psftp> put hand_tracker.py classifier.py
-psftp> get ../data/landmarks/안녕/0000.csv
+psftp> get ../data/landmarks/나/0000.csv
 psftp> quit
 ```
 
@@ -306,20 +329,25 @@ PuTTY → Window → Translation → "Remote character set"을 `UTF-8`로 설정
 
 ---
 
-## 7. 평가 지표 (목표값)
+## 7. 평가 지표
 
-| 항목 | 목표 |
-|------|------|
-| 단어 인식 정확도 | ≥ 85% |
-| RPi 4B 추론 FPS | ≥ 20 FPS |
-| Gemini 응답 지연 | ≤ 2 초 |
-| 종단(end-to-end) 지연 | ≤ 4 초 |
+측정 조건은 [`docs/evaluation.md`](docs/evaluation.md)에 있다.
+
+| 항목 | 목표 | 결과 |
+|------|------|------|
+| 단어 인식 정확도 | ≥ 85% | 71.68% |
+| RPi 4B 추론 FPS | ≥ 20 FPS | 약 6.4 FPS |
+| Gemini 응답 지연 | ≤ 2 초 | 재지 않음 |
+| 종단(end-to-end) 지연 | ≤ 4 초 | 재지 않음 |
 
 ---
 
 ## 8. 안전·주의사항
 
-- **카메라 영상은 로컬에서만 처리**됩니다. Gemini로 전송되는 것은 *인식된 단어 텍스트*뿐입니다.
+- 카메라 영상의 손 인식과 단어 분류는 기기 안에서 처리합니다. 밖으로 나가는 것은 다음 세 가지입니다.
+  - **인식한 단어**: 문장을 만들 때 Gemini API로 보냅니다. `GEMINI_API_KEY`를 비우면 보내지 않습니다.
+  - **만든 문장**: 음성으로 바꿀 때 Google의 gTTS로 보냅니다. `TTS_OFFLINE_MODE=true`면 보내지 않습니다.
+  - **카메라 영상**: 기본으로는 나가지 않습니다. `KSL_STREAM`과 `KSL_STREAM_HOST=0.0.0.0`을 함께 켜면 같은 네트워크의 누구나 인증 없이 볼 수 있습니다.
 - API 키(`GEMINI_API_KEY`)는 절대 깃에 커밋하지 않습니다 — `.env`는 `.gitignore` 적용 대상입니다.
 - 부저/LCD 결선 작업 시 RPi 전원을 차단한 상태에서 진행한다.
 
@@ -329,6 +357,7 @@ PuTTY → Window → Translation → "Remote character set"을 `UTF-8`로 설정
 
 | 날짜 | 내용 |
 |------|------|
+| 2027-01-02 | **영상 미리보기가 기본으로 실행한 기기에서만 열림** — 다른 기기에서 보려면 `KSL_STREAM_HOST=0.0.0.0` 지정(§0). Gemini 모델을 `gemini-3.5-flash-lite`로 교체 — `google-genai` 1.56.0 이상으로 다시 설치(§2). macOS·Windows에서 `DISPLAY` 없이도 창 표시(§2.1). 외부로 보내는 정보 설명 정정(§8). 데이터 수집 번호를 파일 개수가 아니라 가장 큰 번호 다음으로 정해 덮어쓰기 방지(§4) |
 | 2026-06-21 | **버튼 재배치 + 초기화(undo) 버튼 추가**: 완료5 / **초기화6** / 정중13 / 친근19 (간단 문체 삭제 — 문체 2개로, §1.1·§2.1·§3.2). 초기화 버튼은 단어 입력 중=마지막 단어 제거, 문장 후=현재 문체 재생성(§3.2). **친근 문체를 반말체로 변경**. **침묵 자동완료 기본 비활성**(`SILENCE_TRIGGER_SEC=0`, undo 충돌 방지). **문체 전환·완료 재누름은 캐시 재생(추가 호출 0회)** — 완료 시 두 문체를 1회 호출로 동시 생성. LCD: 첫 줄에 현재 문체 표시, 긴 문장 전광판 스크롤. **라이브 프리뷰** `KSL_STREAM=1`(브라우저 `http://<RPi_IP>:8080/`, §0) |
 | 2026-06-21 | **상태 LED 추가**(GPIO22, `LED_PIN`) — 부저와 동기 점멸하는 시각 피드백(농인 접근성, §1.1 결선). **문장 완료/재생 시 부저+LED 길게 1회**(단어 인식음과 구분). **완료 버튼 재누름(버퍼 빈 상태) = 마지막 문장 다시 재생**(§3.2) |
 | 2026-06-19 | 결선도(§1.1) 갱신 — 증폭 스피커는 **USB(전원)+3.5mm(오디오) 둘 다 연결**해야 동작(USB만/3.5mm만으로는 무음, 실측 확인). 부저 라벨 겹침·버튼 공통 GND 선 표기 보정 |

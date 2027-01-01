@@ -1,7 +1,7 @@
 name: CI
 
 # 경량 정적 검증. mediapipe/tensorflow/tflite-runtime은 설치하지 않는다
-# (각각 100MB+ 휠 다운로드 + RPi 3B의 wheel 부재 가능성 등 무거움).
+# (각각 100MB+ 휠 다운로드 + RPi 전용 휠 등 무거움).
 # 대신 numpy + python-dotenv 만 설치해 다음을 검증:
 #   - 모든 .py가 syntax error 없이 컴파일되는가
 #   - INPUT_SHAPE / NUM_HANDS 등 설정 상수 일관성
@@ -14,15 +14,18 @@ on:
   push:
     branches: [develop, main]
 
+permissions:
+  contents: read
+
 jobs:
   static-checks:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
       - name: Set up Python 3.11
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: '3.11'
           cache: pip
@@ -45,6 +48,16 @@ jobs:
       - name: Button input test (fake GPIO — RPi 불필요)
         run: python tests/test_button_input.py
 
+      - name: Inference tests (LSTM 상태 초기화, 시간 보간 — 가짜 인터프리터)
+        run: |
+          python tests/test_classifier.py
+          python tests/test_live_inference.py
+
+      - name: Runtime tests (미리보기 주소, 화면 판정, 음성 오류 처리)
+        run: |
+          python tests/test_main_runtime.py
+          python tests/test_tts_output.py
+
       - name: Leakage / encoding guards (numpy-only — 데이터 누출·라벨 회귀 차단)
         run: |
           python tests/test_data_split.py
@@ -52,3 +65,5 @@ jobs:
           python tests/test_settings_override.py
           python tests/test_source_naming.py
           python tests/test_server_download.py
+          python tests/test_run_training.py
+          python tests/test_collect_data.py

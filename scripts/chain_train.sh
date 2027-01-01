@@ -15,7 +15,7 @@ set -euo pipefail
 
 DATASET="${1:?usage: chain_train.sh <dataset_root> [wait_pid]}"
 WAIT_PID="${2:-}"
-BRANCH="${BRANCH:-develop}"
+BRANCH="${BRANCH:-main}"
 
 if [ -n "$WAIT_PID" ]; then
     echo "[Chain] PID $WAIT_PID 종료 대기..."

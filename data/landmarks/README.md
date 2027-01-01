@@ -3,7 +3,7 @@
 #
 # Structure:
 #   data/landmarks/{word}/{index:04d}.csv       (직접 촬영: collect_data.py)
-#   data/landmarks/{word}/aihub_{index:04d}.csv (AI Hub 변환: convert_aihub.py)
+#   data/landmarks/{word}/{키포인트 디렉터리명}__w{NN}.csv (AI Hub 변환: convert_aihub.py)
 #   Each CSV: 30 rows (frames) x 131 columns
 #            = [LEFT 21 landmarks × 3 axes | RIGHT 21 landmarks × 3 axes
 #               | wrist-to-wrist vector 3 | presence flag 2]

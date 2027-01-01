@@ -9,7 +9,6 @@ I2C 한 화면 갱신은 약 100ms 블로킹이 발생하므로, 메인 인식 �
 항목을 버려 최신 화면 상태만 반영한다.
 """
 
-import smbus2
 import time
 import queue
 import threading
@@ -27,6 +26,7 @@ LCD_LINE_ADDR = [0x80, 0xC0, 0x94, 0xD4]  # 20x4 행 주소
 class LCDDisplay:
     def __init__(self):
         try:
+            import smbus2  # RPi 전용 — PC에서는 LCD 없이 동작한다
             self.bus = smbus2.SMBus(1)
             self._init_lcd()
             self.available = True
@@ -34,9 +34,8 @@ class LCDDisplay:
             print(f"[LCD] Init failed (running without LCD): {e}")
             self.available = False
 
-        # 상단 줄(line 0) 상태 — 좌측 상태 태그 + 우측 현재 페르소나 표시용
+        # 상단 줄(line 0)에 표시할 현재 페르소나
         self._persona_label = ""
-        self._last_state = "KSL"
 
         # 전광판(marquee) 스크롤 — 긴 문장을 한 줄에서 좌로 흘려 전체를 읽게 한다.
         # {text, pos, line} 또는 None. 워커 스레드에서만 접근.
@@ -52,10 +51,6 @@ class LCDDisplay:
         self._worker.start()
 
     # ── 공개 API: 모두 큐에 작업 넣고 즉시 반환 ────────────────────
-    def clear(self):
-        self._last_buffer = None
-        self._enqueue(self._clear_sync)
-
     def write_line(self, line_num, text):
         self._enqueue(lambda: self._write_line_sync(line_num, text))
 
@@ -76,9 +71,9 @@ class LCDDisplay:
         self._enqueue(lambda: self._show_sentence_sync(sentence))
 
     def show_persona(self, label):
-        """현재 출력 페르소나(예: 'Polite'/'Friendly')를 상단 줄 우측에 표시한다."""
+        """현재 출력 페르소나(예: 'Polite'/'Friendly')를 상단 줄에 표시한다."""
         self._persona_label = label
-        self._enqueue(lambda: self._write_line_sync(0, self._line0(self._last_state)))
+        self._enqueue(lambda: self._write_line_sync(0, self._line0()))
 
     def close(self):
         self._stop.set()
@@ -121,12 +116,6 @@ class LCDDisplay:
         m["pos"] = (pos + 1) % len(full)
 
     # ── 동기(워커 내부 실행용) ─────────────────────────────────────
-    def _clear_sync(self):
-        if not self.available:
-            return
-        self._write_byte(0x01, LCD_CMD)
-        time.sleep(0.05)
-
     def _write_line_sync(self, line_num, text):
         if not self.available:
             print(f"[LCD Line {line_num}] {text}")
@@ -139,7 +128,7 @@ class LCDDisplay:
         for char in text:
             self._write_byte(ord(char), LCD_CHR)
 
-    def _line0(self, state=None):
+    def _line0(self):
         """상단 줄 = 현재 페르소나만 표시(상태 문구 생략 — 글자 잘림 방지)."""
         if self._persona_label:
             return f"Style: {self._persona_label}"
@@ -147,13 +136,13 @@ class LCDDisplay:
 
     def _show_recognition_sync(self, word, confidence):
         self._marquee = None  # 인식 표시 중에는 스크롤 중지
-        self._write_line_sync(0, self._line0("Recognized"))
+        self._write_line_sync(0, self._line0())
         self._write_line_sync(1, f"> {word}")
         self._write_line_sync(2, f"  Conf: {confidence:.0%}")
         self._write_line_sync(3, "")
 
     def _show_buffer_sync(self, buffer_preview):
-        self._write_line_sync(0, self._line0("Word Buffer"))
+        self._write_line_sync(0, self._line0())
         self._write_line_sync(2, "")
         self._write_line_sync(3, " Press DONE button")
         if len(buffer_preview) <= LCD_NUM_COLS:
@@ -167,7 +156,7 @@ class LCDDisplay:
             self._scroll_tick()  # 첫 프레임 즉시 표시
 
     def _show_sentence_sync(self, sentence):
-        self._write_line_sync(0, self._line0("Generated"))
+        self._write_line_sync(0, self._line0())
         self._write_line_sync(3, "")
         if len(sentence) <= LCD_NUM_COLS:
             # 한 줄에 들어가면 정적 표시(스크롤 불필요)

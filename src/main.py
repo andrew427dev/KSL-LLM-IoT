@@ -29,7 +29,7 @@ from src.lcd_display import LCDDisplay
 from src.button_input import EVENT_COMPLETE, EVENT_UNDO
 from config.settings import (
     CAMERA_INDEX, CAMERA_WIDTH, CAMERA_HEIGHT, CAMERA_FPS, BUZZER_PIN, LED_PIN,
-    SENTENCE_PERSONAS, KSL_LABELS_EN, TRIGGER_WORD,
+    SENTENCE_PERSONAS, KSL_LABELS_EN, TRIGGER_WORD, STREAM_HOST,
 )
 
 # 페르소나별 비프 횟수 — 정중 1회, 친근 2회 (선언 순서). 초기화(undo)는 3회로 구분.
@@ -178,6 +178,8 @@ class CameraReader:
             bgr = cv2.cvtColor(yuv, cv2.COLOR_YUV2BGR_I420)
             return True, bgr
         if self.mode == "picamera2":
+            # 알려진 문제(기기 미확인): picamera2의 "RGB888"은 BGR 순서로 나온다는
+            # 보고가 있어 이 변환이 색을 뒤바꿀 수 있다. README "한계" 참고.
             frame = self._picam.capture_array()
             frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
             return True, frame
@@ -226,11 +228,26 @@ def _beep_pulse(times=1, dur=0.05):
             return
 
 
-def _start_stream_server(port=8080):
+def _is_headless(environ=os.environ, platform=sys.platform):
+    """창을 띄우지 않을지 정한다.
+
+    KSL_HEADLESS=1/0이 있으면 그 값을 따른다. 없으면 리눅스에서만 DISPLAY로
+    판단한다. macOS와 Windows는 DISPLAY 없이도 창을 띄울 수 있다.
+    """
+    force = environ.get("KSL_HEADLESS")
+    if force is not None:
+        return force == "1"
+    if platform in ("darwin", "win32"):
+        return False
+    return not environ.get("DISPLAY")
+
+
+def _start_stream_server(port=8080, host=STREAM_HOST):
     """주석 프레임(_stream["frame"])을 MJPEG로 서빙 — 브라우저 라이브 프리뷰.
 
     카메라는 메인 루프가 단독 점유하므로, 별도 프리뷰 대신 인식 화면 그대로를
-    네트워크로 내보낸다. 헤드리스에서도 동작(브라우저로 확인).
+    HTTP로 내보낸다. 헤드리스에서도 동작(브라우저로 확인).
+    인증이 없으므로 기본은 127.0.0.1에만 열고, 외부 공개는 KSL_STREAM_HOST로 켠다.
     """
     holder = _stream
 
@@ -262,7 +279,7 @@ def _start_stream_server(port=8080):
             except (BrokenPipeError, ConnectionResetError):
                 pass
 
-    srv = ThreadingHTTPServer(("0.0.0.0", port), _H)
+    srv = ThreadingHTTPServer((host, port), _H)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
     return srv
 
@@ -313,11 +330,7 @@ def main():
 
     # SSH/PuTTY 등 X 디스플레이가 없으면 자동으로 헤드리스 모드.
     # 강제 토글: KSL_HEADLESS=1 / KSL_HEADLESS=0
-    _force = os.environ.get("KSL_HEADLESS")
-    if _force is not None:
-        headless = _force == "1"
-    else:
-        headless = not os.environ.get("DISPLAY")
+    headless = _is_headless()
     if headless:
         print("[Main] Headless mode (no GUI window). Ctrl+C to quit.")
 
@@ -347,7 +360,7 @@ def main():
         except ValueError:
             port = 8080
         _start_stream_server(port)
-        print(f"[Main] MJPEG live preview: http://0.0.0.0:{port}/")
+        print(f"[Main] MJPEG live preview: http://{STREAM_HOST}:{port}/")
 
     cap = CameraReader(index=CAMERA_INDEX,
                        width=CAMERA_WIDTH,

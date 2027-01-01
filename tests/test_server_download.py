@@ -15,7 +15,6 @@ done 마커 무조건 생성 → 손상 아카이브·디스크 풀에서 클래
 import os
 import shutil
 import subprocess
-import sys
 import tempfile
 import zipfile
 
@@ -24,6 +23,8 @@ SCRIPT = os.path.join(REPO_ROOT, "scripts", "server_download_aihub.sh")
 
 AIHUBSHELL_STUB = """#!/usr/bin/env bash
 # aihubshell 스텁 — 픽스처 zip을 현재 디렉터리(WORK)로 복사한다
+printf '%s\n' "$*" > "$AIHUBSHELL_LOG.args"
+printf '%s' "$AIHUB_APIKEY" > "$AIHUBSHELL_LOG.key"
 cp "$AIHUBSHELL_FIXTURE" .
 """
 
@@ -108,6 +109,7 @@ def _run_script(tmp, fixture_zip, force_rc=None):
         "WORK": work,
         "KEY_FILE": keyfile,
         "AIHUBSHELL_FIXTURE": fixture_zip,
+        "AIHUBSHELL_LOG": os.path.join(tmp, "aihubshell"),
         "PATH": stub_dir + os.pathsep + env["PATH"],
     })
     if force_rc is not None:
@@ -183,9 +185,24 @@ def test_fatal_unzip_rc_fails_and_preserves_state():
     print("[PASS] test_fatal_unzip_rc_fails_and_preserves_state")
 
 
+def test_api_key_not_in_arguments():
+    """API 키는 명령줄 인자가 아니라 환경 변수로 넘어가야 한다."""
+    with tempfile.TemporaryDirectory() as tmp:
+        fixture = os.path.join(tmp, "real_word_keypoint.zip")
+        _make_zip(fixture)
+        proc, _dest, _work = _run_script(tmp, fixture)
+        assert proc.returncode == 0, proc.stderr
+        with open(os.path.join(tmp, "aihubshell.args")) as f:
+            assert "dummy-key" not in f.read()
+        with open(os.path.join(tmp, "aihubshell.key")) as f:
+            assert f.read() == "dummy-key"
+    print("[PASS] test_api_key_not_in_arguments")
+
+
 if __name__ == "__main__":
     test_healthy_zip_extracts_and_marks_done()
     test_corrupt_zip_fails_and_preserves_state()
     test_zero_match_zip_fails()
     test_fatal_unzip_rc_fails_and_preserves_state()
+    test_api_key_not_in_arguments()
     print("\nAll tests done.")
