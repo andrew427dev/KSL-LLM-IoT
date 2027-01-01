@@ -22,7 +22,16 @@ WORD = "나"
 CONVERTED = [f"NIA_SL_WORD0001_REAL01_F__w{i:02d}.csv" for i in range(4)]
 
 
-def _collect(existing, samples, on_frame=lambda save_dir: None):
+def _read_all(save_dir):
+    files = {}
+    for name in os.listdir(save_dir):
+        with open(os.path.join(save_dir, name)) as f:
+            files[name] = f.read()
+    return files
+
+
+def _collect(existing, samples, on_frame=lambda save_dir: None,
+             on_error=lambda save_dir: None):
     """existing 파일이 있는 폴더에서 수집을 돌려 {파일명: 내용}을 돌려준다."""
     with tempfile.TemporaryDirectory() as out:
         save_dir = os.path.join(out, WORD)
@@ -73,6 +82,9 @@ def _collect(existing, samples, on_frame=lambda save_dir: None):
         try:
             with contextlib.redirect_stdout(io.StringIO()):
                 importlib.import_module("collect_data").collect(WORD, samples, out)
+        except OSError:
+            on_error(save_dir)  # 임시 폴더가 지워지기 전에 상태를 본다
+            raise
         finally:
             for name, mod in saved.items():
                 if mod is None:
@@ -80,11 +92,7 @@ def _collect(existing, samples, on_frame=lambda save_dir: None):
                 else:
                     sys.modules[name] = mod
 
-        files = {}
-        for name in os.listdir(save_dir):
-            with open(os.path.join(save_dir, name)) as f:
-                files[name] = f.read()
-        return files
+        return _read_all(save_dir)
 
 
 def _check(existing, expected_new):
@@ -132,8 +140,44 @@ def test_never_overwrites_file_created_meanwhile():
     print("[PASS] test_never_overwrites_file_created_meanwhile")
 
 
+def test_failed_write_leaves_no_partial_file():
+    """쓰다가 실패하면 새로 만든 파일만 지우고 오류를 다시 낸다."""
+    left = {}
+
+    def occupy(save_dir):
+        # 저장 직전에 0000.csv가 생겨 한 번 건너뛰고 0001.csv에 쓰게 한다
+        with open(os.path.join(save_dir, "0000.csv"), "w") as f:
+            f.write("keep")
+
+    real_savetxt, real_listdir = np.savetxt, os.listdir
+
+    def stale_listdir(path="."):
+        caller = sys._getframe(1).f_globals.get("__name__")
+        return [] if caller == "collect_data" else real_listdir(path)
+
+    def broken_savetxt(f, _seq, delimiter):
+        left["target"] = os.path.basename(f.name)
+        f.write(f"1.0{delimiter}")
+        raise OSError("disk full")
+
+    np.savetxt, os.listdir = broken_savetxt, stale_listdir
+    try:
+        _collect(["0005.csv"], 1, on_frame=occupy,
+                 on_error=lambda save_dir: left.update(files=_read_all(save_dir)))
+    except OSError as e:
+        assert str(e) == "disk full"
+    else:
+        raise AssertionError("저장 실패가 알려지지 않았다")
+    finally:
+        np.savetxt, os.listdir = real_savetxt, real_listdir
+    assert left["target"] == "0001.csv"
+    assert left["files"] == {"0000.csv": "keep", "0005.csv": "keep"}, left["files"]
+    print("[PASS] test_failed_write_leaves_no_partial_file")
+
+
 if __name__ == "__main__":
     test_continues_after_largest_number()
     test_starts_at_zero()
     test_never_overwrites_file_created_meanwhile()
+    test_failed_write_leaves_no_partial_file()
     print("\nAll tests done.")

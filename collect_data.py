@@ -32,16 +32,26 @@ def next_index(save_dir):
 
 
 def save_sequence(save_dir, seq):
-    """다음 번호로 저장하고 경로를 돌려준다. 이미 있는 파일은 덮어쓰지 않는다."""
+    """다음 번호로 저장하고 경로를 돌려준다. 이미 있는 파일은 덮어쓰지 않는다.
+
+    저장하다 실패하면 덜 쓴 파일이 학습에 섞이지 않게 지우고 오류를 다시 낸다.
+    """
     index = next_index(save_dir)
     while True:
         path = os.path.join(save_dir, f"{index:04d}.csv")
         try:
-            with open(path, "x") as f:
-                np.savetxt(f, seq, delimiter=",")
-            return path
+            f = open(path, "x")
         except FileExistsError:
             index += 1
+            continue
+        # 여기부터 path는 이번에 새로 만든 파일이다
+        try:
+            with f:
+                np.savetxt(f, seq, delimiter=",")
+        except BaseException:  # 저장 중 Ctrl+C도 포함
+            os.remove(path)
+            raise
+        return path
 
 
 def collect(word, num_samples, output_dir="data/landmarks"):
