@@ -11,8 +11,11 @@ load_dotenv()
 
 # ── Gemini API ──────────────────────────────────────────
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY")
-GEMINI_MODEL = "gemini-2.5-flash"
+# gemini-2.5-flash 요청은 2026-12-01부터 이 모델로 넘어간다 (Google Gemini API 변경 기록).
+GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_MAX_TOKENS = 256
+# 짧은 문장 변환이라 사고 단계를 가장 낮게 둔다 (google-genai 1.56.0 이상).
+GEMINI_THINKING_LEVEL = "minimal"
 
 GEMINI_SYSTEM_PROMPT = """
 너는 한국 수화(KSL) 번역 보조 AI야.
@@ -88,12 +91,12 @@ NO_HAND_RESET_FRAMES = int(os.getenv("NO_HAND_RESET_FRAMES", 10))
 
 # 학습 데이터(AI Hub 영상)의 프레임레이트 — 시퀀스 시간 창의 기준.
 # 인식 창 = SEQUENCE_LENGTH / TRAIN_FPS = 1.0초. 런타임 FPS가 이보다 낮아도
-# (RPi 4B + MediaPipe 실측 ~8-9 FPS) classifier가 최근 1초를 30프레임으로
+# (RPi 4B 실기 기록 약 6.4 FPS) classifier가 최근 1초를 30프레임으로
 # 시간 보간해 학습 분포와 정합시킨다.
 TRAIN_FPS = 30.0
 
 # MediaPipe Hands 모델 복잡도 — 0=경량(빠름), 1=기본(정밀).
-# RPi 4B 실측: 1 → 8.0 FPS, 0 → 9.5 FPS.
+# RPi 4B에서 손 검출만 잰 기록: 1 → 8.0 FPS, 0 → 9.5 FPS.
 MP_MODEL_COMPLEXITY = int(os.getenv("MP_MODEL_COMPLEXITY", 0))
 
 # ── KSL Word Labels ─────────────────────────────────────

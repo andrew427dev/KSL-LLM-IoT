@@ -16,7 +16,7 @@ from google import genai
 from google.genai import types
 
 from config.settings import (
-    GEMINI_API_KEY, GEMINI_MODEL, GEMINI_MAX_TOKENS,
+    GEMINI_API_KEY, GEMINI_MODEL, GEMINI_MAX_TOKENS, GEMINI_THINKING_LEVEL,
     GEMINI_SYSTEM_PROMPT, GEMINI_PERSONAS_PROMPT, TRIGGER_WORD, SILENCE_TRIGGER_SEC,
     SENTENCE_PERSONAS, SENTENCE_PERSONA, KSL_LABELS_EN,
 )
@@ -60,8 +60,7 @@ class SentenceBuilder:
         return types.GenerateContentConfig(
             system_instruction=GEMINI_PERSONAS_PROMPT,
             max_output_tokens=GEMINI_MAX_TOKENS * 2,  # 페르소나 수만큼 줄이 늘어남
-            temperature=0.3,
-            thinking_config=types.ThinkingConfig(thinking_budget=0),
+            thinking_config=types.ThinkingConfig(thinking_level=GEMINI_THINKING_LEVEL),
         )
 
     def set_persona(self, persona):
@@ -89,11 +88,8 @@ class SentenceBuilder:
                 GEMINI_SYSTEM_PROMPT + "\n" + SENTENCE_PERSONAS[self.persona]
             ),
             max_output_tokens=GEMINI_MAX_TOKENS,
-            temperature=0.3,
-            # gemini-2.5-flash는 thinking 모델 — 사고 토큰이 출력 예산을 잠식해
-            # 문장이 잘린다. 짧은 번역 문장 생성엔 thinking 불필요하므로 끈다
-            # (출력 예산 확보 + 지연 감소).
-            thinking_config=types.ThinkingConfig(thinking_budget=0),
+            # 사고 토큰이 출력 예산을 쓰면 문장이 잘릴 수 있어 가장 낮은 단계로 둔다.
+            thinking_config=types.ThinkingConfig(thinking_level=GEMINI_THINKING_LEVEL),
         )
 
     def add_word(self, word):
