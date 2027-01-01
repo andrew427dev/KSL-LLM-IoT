@@ -37,35 +37,43 @@ def _load_main():
                 sys.modules[name] = mod
 
 
-def _stream_host(**overrides):
-    """새 프로세스에서 설정값을 읽는다. 개발자 .env의 값은 빈 작업 폴더로 피한다."""
+def _run_with_host(code, host):
+    """KSL_STREAM_HOST를 host로 두고(None이면 지정 안 함) 새 프로세스에서 code를 돌린다.
+
+    개발자의 .env가 결과에 섞이지 않도록 load_dotenv를 아무 일도 안 하게 바꾼다.
+    """
     env = {k: v for k, v in os.environ.items() if k != "KSL_STREAM_HOST"}
-    env.update(overrides)
-    code = ("import dotenv; dotenv.load_dotenv = lambda *a, **k: False; "
-            "from config.settings import STREAM_HOST; print(STREAM_HOST)")
-    return subprocess.run([sys.executable, "-c", code], cwd=REPO_ROOT, env=env,
-                          capture_output=True, text=True, check=True).stdout.strip()
+    if host is not None:
+        env["KSL_STREAM_HOST"] = host
+    code = "import dotenv; dotenv.load_dotenv = lambda *a, **k: False\n" + code
+    out = subprocess.run([sys.executable, "-c", code], cwd=REPO_ROOT, env=env,
+                         capture_output=True, text=True, check=True).stdout
+    return out.splitlines()[-1]
 
 
 def test_stream_host_setting():
-    """기본은 이 기기에서만, 외부 공개는 환경 변수로 명시했을 때만."""
-    assert _stream_host() == "127.0.0.1"
-    assert _stream_host(KSL_STREAM_HOST="0.0.0.0") == "0.0.0.0"
+    """외부 공개는 환경 변수로 명시했을 때만."""
+    code = "from config.settings import STREAM_HOST; print(STREAM_HOST)"
+    assert _run_with_host(code, "0.0.0.0") == "0.0.0.0"
+    assert _run_with_host(code, " 0.0.0.0 ") == "0.0.0.0"
     print("[PASS] test_stream_host_setting")
 
 
-def test_stream_server_binds_configured_host():
-    """host를 주지 않으면 설정값(STREAM_HOST)에 실제로 묶인다."""
-    main = _load_main()
-    srv = main._start_stream_server(port=0)
-    try:
-        assert srv.server_address[0] == main.STREAM_HOST
-        if "KSL_STREAM_HOST" not in os.environ:
-            assert srv.server_address[0] == "127.0.0.1"
-    finally:
-        srv.shutdown()
-        srv.server_close()
-    print("[PASS] test_stream_server_binds_configured_host")
+def test_stream_server_binds_local_by_default():
+    """지정하지 않거나 빈 값, 공백이면 서버가 실제로 127.0.0.1에 묶인다."""
+    code = """
+import sys
+sys.path.insert(0, "tests")
+import test_main_runtime
+srv = test_main_runtime._load_main()._start_stream_server(port=0)
+print(srv.server_address[0])
+srv.shutdown()
+srv.server_close()
+"""
+    for host in (None, "", "   "):
+        bound = _run_with_host(code, host)
+        assert bound == "127.0.0.1", f"KSL_STREAM_HOST={host!r} → {bound}"
+    print("[PASS] test_stream_server_binds_local_by_default")
 
 
 def test_headless_detection():
@@ -81,6 +89,6 @@ def test_headless_detection():
 
 if __name__ == "__main__":
     test_stream_host_setting()
-    test_stream_server_binds_configured_host()
+    test_stream_server_binds_local_by_default()
     test_headless_detection()
     print("\nAll tests done.")

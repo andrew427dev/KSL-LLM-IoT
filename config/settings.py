@@ -186,4 +186,5 @@ CAMERA_FPS = int(os.getenv("CAMERA_FPS", 30))
 # ── 영상 미리보기 ───────────────────────────────────────
 # KSL_STREAM을 켰을 때 서버가 묶일 주소. 인증이 없으므로 기본은 이 기기에서만 열린다.
 # 같은 네트워크의 다른 기기에서 보려면 KSL_STREAM_HOST=0.0.0.0 으로 명시한다.
-STREAM_HOST = os.getenv("KSL_STREAM_HOST", "127.0.0.1")
+# 빈 문자열은 서버가 모든 주소에 묶이므로 지정하지 않은 것으로 본다.
+STREAM_HOST = os.getenv("KSL_STREAM_HOST", "").strip() or "127.0.0.1"
