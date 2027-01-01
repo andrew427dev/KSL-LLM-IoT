@@ -50,5 +50,5 @@ with open(out_path, "wb") as f:
     f.write(tflite_model)
 
 print(f"\n[Done] Saved: {out_path} ({len(tflite_model):,} bytes)")
-print(f"       This is a DUMMY model for pipeline smoke testing only.")
+print("       This is a DUMMY model for pipeline smoke testing only.")
 print(f"       It always predicts '{KSL_LABELS[0]}' regardless of input.")

@@ -23,7 +23,7 @@ import argparse
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from config.settings import (
-    KSL_LABELS, SEQUENCE_LENGTH, FEATURE_DIM, INPUT_SHAPE,
+    KSL_LABELS, SEQUENCE_LENGTH, FEATURE_DIM,
     LEFT_SLOT_START, RIGHT_SLOT_START, WRIST_VEC_START, PRESENCE_FLAG_START,
 )
 

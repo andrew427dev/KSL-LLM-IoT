@@ -16,6 +16,8 @@ docs/superpowers/
 *.h5
 *.pb
 *.keras
+model/holdout.json
+model/confusion_matrix.png
 
 # Raw data (privacy) / 대용량 변환본 (README는 추적 유지)
 data/raw/

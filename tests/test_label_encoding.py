@@ -63,4 +63,7 @@ if __name__ == "__main__":
     test_original_order_differs_from_sorted()
     test_encoding_follows_original_order()
     test_roundtrip_with_classifier_decoding()
-    print("\nAll tests done.")
+    if TRAIN_IMPORTABLE:
+        print("\nAll tests done.")
+    else:
+        print("\n1 passed, 2 skipped (tensorflow 환경에서만 실행)")
