@@ -91,7 +91,7 @@ python src/main.py    # q 키로 종료
 ```bash
 source .venv/bin/activate
 uv pip install -r requirements-rpi.txt
-cp .env.example .env    # GEMINI_API_KEY 입력. 비우면 단어만 이어서 출력
+[ -f .env ] || cp .env.example .env    # 이미 있으면 그대로 둠. GEMINI_API_KEY를 비우면 단어만 이어서 출력
 python src/main.py
 ```
 

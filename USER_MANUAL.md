@@ -97,8 +97,8 @@ source .venv/bin/activate
 # 3) 의존성 (RPi에서는 RPi 전용 파일 사용)
 uv pip install -r requirements-rpi.txt
 
-# 4) 환경변수 파일 생성
-cp .env.example .env
+# 4) 환경변수 파일 생성 (이미 있으면 그대로 둔다)
+[ -f .env ] || cp .env.example .env
 nano .env       # GEMINI_API_KEY 등 채우기
 
 # 5) 학습된 모델 배치
