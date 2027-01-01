@@ -3,7 +3,7 @@ classifier.py
 TFLite 모델로 수화 단어를 실시간 분류합니다.
 
 시간 정규화: 학습 데이터(AI Hub)는 30fps × 30프레임 = 1.0초 창이지만,
-런타임 FPS는 환경에 따라 다르다 (RPi 4B + MediaPipe 실측 ~8-9 FPS).
+런타임 FPS는 환경에 따라 다르다 (RPi 4B 실기 기록 약 6.4 FPS).
 프레임 개수로 버퍼를 채우면 저FPS 환경에서 1초 동작이 4초 창으로
 늘어져 학습 분포와 어긋난다 — 그래서 버퍼를 (timestamp, vector)로 들고,
 추론 시 최근 1.0초 구간을 SEQUENCE_LENGTH 포인트로 선형 보간해
@@ -145,6 +145,22 @@ class KSLClassifier:
         self._last_word = None
         self._last_word_time = 0.0
 
+    def infer(self, seq):
+        """(SEQUENCE_LENGTH, FEATURE_DIM) 창 하나를 추론해 단어별 확률을 반환한다.
+
+        각 창은 독립된 30프레임 시퀀스다. TFLite는 invoke 사이에 LSTM 상태를
+        스스로 지우지 않아, 그대로 두면 앞 동작의 상태가 다음 예측에 섞인다.
+        평가에서 정확도가 0.94로 부풀려진 원인이므로(docs/evaluation.md) 매번
+        초기화한다. tools/diagnose_live.py도 이 메서드를 쓴다.
+        """
+        if hasattr(self.interpreter, "reset_all_variables"):
+            self.interpreter.reset_all_variables()
+        self.interpreter.set_tensor(
+            self.input_details[0]['index'], np.expand_dims(seq, axis=0)
+        )
+        self.interpreter.invoke()
+        return self.interpreter.get_tensor(self.output_details[0]['index'])[0]
+
     def predict(self, now=None):
         """
         최근 1초 창이 준비됐을 때 추론을 실행합니다.
@@ -164,19 +180,8 @@ class KSLClassifier:
             seq = self._resample_window(now)
             if seq is None:
                 return None
-            sequence = np.expand_dims(seq, axis=0)  # (1, SEQUENCE_LENGTH, FEATURE_DIM)
-
             try:
-                # 각 윈도우는 독립된 30프레임 시퀀스다. fused LSTM 상태가 invoke
-                # 호출 간에 이월되면(TFLite는 자동 리셋하지 않음) 직전 단어의 잔류
-                # 상태가 현재 예측을 오염시킨다 — 평가셋 0.94 거짓 정확도의 원인이며,
-                # 서로 다른 단어를 연속 인식하는 실사용에선 정확도를 오히려 떨어뜨린다.
-                # 매 추론 전 상태를 리셋해 윈도우를 무상태로 분류한다.
-                if hasattr(self.interpreter, "reset_all_variables"):
-                    self.interpreter.reset_all_variables()
-                self.interpreter.set_tensor(self.input_details[0]['index'], sequence)
-                self.interpreter.invoke()
-                output = self.interpreter.get_tensor(self.output_details[0]['index'])[0]
+                output = self.infer(seq)
             except (ValueError, RuntimeError) as e:
                 # shape 불일치·모델 손상 등 — 전체 파이프라인 정지 대신 해당 추론만 폐기
                 print(f"[Classifier] TFLite inference failed: {e}", file=sys.stderr)

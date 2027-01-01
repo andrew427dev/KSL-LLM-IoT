@@ -16,7 +16,7 @@ from config.settings import (
     SEQUENCE_LENGTH, INPUT_SHAPE, NO_HAND_RESET_FRAMES,
     PRESENCE_FLAG_START, RIGHT_SLOT_START, WRIST_VEC_START,
 )
-from src.classifier import KSLClassifier, WINDOW_SEC, MIN_RESAMPLE_FRAMES
+from src.classifier import KSLClassifier, WINDOW_SEC
 
 INPUT_DIM = INPUT_SHAPE[1]  # FEATURE_DIM = 131
 
